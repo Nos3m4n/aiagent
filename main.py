@@ -1,17 +1,21 @@
 import os
 import argparse
+from typing import cast
 
 from dotenv import load_dotenv
 from openai import OpenAI
+from openai.types.chat import ChatCompletionMessageParam
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="Chatbot")
-    parser.add_argument("user_prompt", type=str, help="User prompt")
-    parser.add_argument("--verbose", action="store_true", help="Enable verbose output")
+    _ = parser.add_argument("user_prompt", type=str, help="User prompt")
+    _ = parser.add_argument("--verbose", action="store_true", help="Enable verbose output")
     args = parser.parse_args()
+    user_prompt = cast(str, args.user_prompt)
+    verbose = cast(bool, args.verbose)
 
-    load_dotenv()
+    _ = load_dotenv()
     api_key = os.environ.get("OPENROUTER_API_KEY")
     if not api_key:
         raise RuntimeError("OPENROUTER_API_KEY environment variable not set")
@@ -21,14 +25,16 @@ def main() -> None:
         api_key=api_key,
     )
 
-    messages=[{"role": "user", "content": args.user_prompt,}]
+    messages: list[ChatCompletionMessageParam] = [
+        {"role": "user", "content": user_prompt}
+    ]
 
-    if args.verbose:
-        print(f"User prompt: {args.user_prompt}\n")
+    if verbose:
+        print(f"User prompt: {user_prompt}\n")
 
-    generate_content(client, messages,args.verbose)
+    generate_content(client, messages, verbose)
 
-def generate_content(client: OpenAI, messages: list, verbose: bool) -> None:
+def generate_content(client: OpenAI, messages: list[ChatCompletionMessageParam], verbose: bool) -> None:
     response = client.chat.completions.create(
         model="openrouter/free",
         messages=messages,
