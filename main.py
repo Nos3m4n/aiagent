@@ -6,6 +6,8 @@ from dotenv import load_dotenv
 from openai import OpenAI
 from openai.types.chat import ChatCompletionMessageParam
 
+from prompts import system_prompt
+
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="Chatbot")
@@ -26,6 +28,7 @@ def main() -> None:
     )
 
     messages: list[ChatCompletionMessageParam] = [
+        {"role": "system", "content": system_prompt},
         {"role": "user", "content": user_prompt}
     ]
 
@@ -38,6 +41,7 @@ def generate_content(client: OpenAI, messages: list[ChatCompletionMessageParam],
     response = client.chat.completions.create(
         model="openrouter/free",
         messages=messages,
+        temperature=0,
     )
 
     if not response.usage:
