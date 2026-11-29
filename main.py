@@ -1,13 +1,12 @@
 import os
 import argparse
-import json
 from typing import cast
 
 from dotenv import load_dotenv
 from openai import OpenAI
 from openai.types.chat import ChatCompletionMessageParam
 
-from call_function import available_functions
+from call_function import available_functions, call_function
 from prompts import system_prompt
 
 
@@ -60,10 +59,11 @@ def generate_content(client: OpenAI, messages: list[ChatCompletionMessageParam],
             # Skip non-function (custom) tool calls, which have no .function
             if tool_call.type != "function":
                 continue
-            function_args = cast(
-                dict[str, object], json.loads(tool_call.function.arguments or "{}")
-            )
-            print(f"Calling function: {tool_call.function.name}({function_args})")
+            result_message = call_function(tool_call, verbose)
+            if not result_message["content"]:
+                raise RuntimeError(f"Empty result from function: {tool_call.function.name}")
+            if verbose:
+                print(f"-> {result_message['content']}")
     else:
         print("Response:")
         print(message.content)
