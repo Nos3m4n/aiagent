@@ -1,5 +1,6 @@
 import os
 import argparse
+import sys
 from typing import cast
 
 from dotenv import load_dotenv
@@ -7,6 +8,7 @@ from openai import OpenAI
 from openai.types.chat import ChatCompletionMessageParam
 
 from call_function import available_functions, call_function
+from config import MAX_ITERATIONS
 from prompts import system_prompt
 
 
@@ -36,9 +38,18 @@ def main() -> None:
     if verbose:
         print(f"User prompt: {user_prompt}\n")
 
-    generate_content(client, messages, verbose)
+    for _ in range(MAX_ITERATIONS):
+        final_response = generate_content(client, messages, verbose)
+        if final_response is not None:
+            print("Final response:")
+            print(final_response)
+            return
 
-def generate_content(client: OpenAI, messages: list[ChatCompletionMessageParam], verbose: bool) -> None:
+    print(f"Error: no final response after {MAX_ITERATIONS} iterations")
+    sys.exit(1)
+
+def generate_content(client: OpenAI, messages: list[ChatCompletionMessageParam], verbose: bool) -> str | None:
+    """Run one model turn. Return the final text, or None if tools were called."""
     response = client.chat.completions.create(
         model="openrouter/free",
         messages=messages,
@@ -54,19 +65,24 @@ def generate_content(client: OpenAI, messages: list[ChatCompletionMessageParam],
         print("Response tokens:", response.usage.completion_tokens)
 
     message = response.choices[0].message
-    if message.tool_calls:
-        for tool_call in message.tool_calls:
-            # Skip non-function (custom) tool calls, which have no .function
-            if tool_call.type != "function":
-                continue
-            result_message = call_function(tool_call, verbose)
-            if not result_message["content"]:
-                raise RuntimeError(f"Empty result from function: {tool_call.function.name}")
-            if verbose:
-                print(f"-> {result_message['content']}")
-    else:
-        print("Response:")
-        print(message.content)
+    # The SDK accepts its own message object here, but the type hints don't
+    messages.append(cast(ChatCompletionMessageParam, cast(object, message)))
+
+    if not message.tool_calls:
+        return message.content or "(the model returned an empty response)"
+
+    for tool_call in message.tool_calls:
+        # Skip non-function (custom) tool calls, which have no .function
+        if tool_call.type != "function":
+            continue
+        result_message = call_function(tool_call, verbose)
+        if not result_message["content"]:
+            raise RuntimeError(f"Empty result from function: {tool_call.function.name}")
+        if verbose:
+            print(f"-> {result_message['content']}")
+        messages.append(result_message)
+
+    return None
 
 if __name__ == "__main__":
     main()
